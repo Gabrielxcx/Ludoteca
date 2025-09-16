@@ -1,118 +1,30 @@
-from bottle import Bottle, run, template, static_file, request, redirect, response
 import os
-from bottle import TEMPLATE_PATH
 import json
+from bottle import Bottle, run, response
+
+if not os.path.exists('./data'):
+    os.makedirs('./data')
+
+files_to_create = ['./data/usuarios.json', './data/jogos.json', './data/emprestimos.json']
+for file_path in files_to_create:
+    if not os.path.exists(file_path):
+        with open(file_path, 'w') as f:
+            json.dump([], f)
+
 app = Bottle()
 
+@app.hook('after_request')
+def enable_cors():
+    """Adiciona cabeçalhos CORS a todas as respostas."""
+    response.headers['Access-Control-Allow-Origin'] = '*'
+    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS'
+    response.headers['Access-Control-Allow-Headers'] = 'Origin, Accept, Content-Type, X-Requested-With, X-CSRF-Token, Authorization'
 
-@app.route('/static/<filename>')
-def server_static(filename):
-    return static_file(filename, root='./static')
-
-
-usuarios = [
-    {'usuario': 'admin', 'senha': '123', 'nivel': 'admin'},
-    {'usuario': 'joao', 'senha': 'abc', 'nivel': 'regular'},
-    {'usuario': 'maria', 'senha': 'xyz', 'nivel': 'usuario'},
-]
-jogos = [
-        {
-            'nome': 'Catan',
-            'descricao': 'Jogo de estratégia e colonização.',
-            'imagem': '/static/catan.jpg',
-            'valor': 15.00
-        },
-        {
-            'nome': 'Ticket to Ride',
-            'descricao': 'Construção de rotas de trem.',
-            'imagem': '/static/ticket.jpg',
-            'valor': 12.00
-        },
-        {
-            'nome': 'Dobble',
-            'descricao': 'Jogo rápido de reconhecimento visual.',
-            'imagem': '/static/dobble.jpg',
-            'valor': 10.00
-        }
-    ]
-
-@app.route('/', method=['GET', 'POST'])
-def login():
-    if request.method == 'POST':
-        usuario = request.forms.get('usuario')
-        senha = request.forms.get('senha')
-
-        
-        for u in usuarios:
-            if u['usuario'] == usuario and u['senha'] == senha:
-                return redirect('/home')
-
-        return template('login', erro='Usuário ou senha inválidos')
-
-    return template('login', erro=None)
+from controllers import auth_controller
+from controllers import jogo_controller
+from controllers import emprestimo_controller
 
 
-@app.route('/cadastro', method=['GET', 'POST'])
-def cadastro():
-    if request.method == 'POST':
-        novo_usuario = request.forms.get('usuario')
-        nova_senha = request.forms.get('senha')
-
-        for u in usuarios:
-            if u['usuario'] == novo_usuario:
-                return template('cadastro', erro='Nome de usuário já existe')
-
-        
-        usuarios.append({'usuario': novo_usuario, 'senha': nova_senha})
-        return redirect('/home')
-
-    return template('cadastro', erro=None)
-
-
-@app.route('/home', method=['GET', 'POST'])
-def home():
-   
-    return template('home', jogos=jogos)
-
-@app.route('/reserva/<jogo_id>', method=['GET', 'POST'])
-def reserva(jogo_id):
-    
-    def buscar_jogo_por_id(lista, id_busca):
-        for id, jogo in enumerate(lista):
-            if id == int(id_busca):
-                return jogo
-        return {'nome': 'Jogo não encontrado', 'descricao': '', 'imagem': '', 'valor': 0.0}
-
-    jogo = buscar_jogo_por_id(jogos, jogo_id)
-
-    
-    if not hasattr(app, 'reservas'):
-        app.reservas = {}
-
-    if request.method == 'POST':
-        nome = request.forms.get('nome')
-        identidade = request.forms.get('identidade')
-
-        response.content_type = 'application/json'
-
-        
-        if app.reservas.get(jogo_id):
-            return json.dumps({
-                'erro': 'Este jogo já foi reservado por outra pessoa.'
-            })
-        else:
-            
-            app.reservas[jogo_id] = {
-                'nome_jogo': jogo['nome'],
-                'valor': jogo['valor'],
-                'nome_usuario': nome,
-                'identidade': identidade,
-                'reservado': True
-            }
-            return json.dumps(app.reservas[jogo_id])
-
-   
-    reservado = app.reservas.get(jogo_id) if hasattr(app, 'reservas') else None
-    return template('reserva', jogo=jogo, jogo_id=jogo_id, reservado=reservado)
 if __name__ == '__main__':
+
     run(app, host='localhost', port=8080, debug=True, reloader=True)

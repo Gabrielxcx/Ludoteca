@@ -17,14 +17,14 @@ O projeto segue a estrutura MVC para separação de responsabilidades:
 *   `/models`: Contém as classes que representam as entidades do sistema (`Usuario`, `JogoTabuleiro`, `Emprestimo`), demonstrando os 4 pilares da POO (Abstração, Encapsulamento, Herança e Polimorfismo).
 *   `/controllers`: Contém a lógica de negócio e as rotas da API, manipulando as requisições HTTP e interagindo com os modelos.
 *   `/data`: Armazena os dados da aplicação em formato JSON.
-*   `main.py`: Ponto de entrada da aplicação, responsável por configurar e iniciar o servidor web.
+*   `app.py`: Ponto de entrada da aplicação, responsável por configurar e iniciar o servidor web.
 
 ## Como Executar
 
 1.  **Instale as dependências:**
 
     ```bash
-    pip install bottle werkzeug
+    pip install bottle werkzeug PyJWT
     ```
 
 2.  **Inicie o servidor:**
@@ -44,4 +44,4 @@ O projeto segue a estrutura MVC para separação de responsabilidades:
 ```bash
 curl -X POST http://localhost:8080/usuarios \
 -H "Content-Type: application/json" \
--d '{"nome": "Alice",  "senha": "senha123"}'
+-d '{"nome": "Alice", "email": "alice@example.com", "senha": "senha123"}'

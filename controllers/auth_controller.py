@@ -1,8 +1,12 @@
 import json
+import jwt
+import datetime
 from functools import wraps
 from bottle import post, request, response, abort
 from models.usuario import Usuario
 
+# Em um ambiente de produção, esta chave deve ser carregada de uma variável de ambiente ou de um cofre de segredos.
+SECRET_KEY = 'your-very-secret-key'
 DATA_FILE = './data/usuarios.json'
 
 
@@ -21,32 +25,33 @@ def save_users(users):
 
 
 def login_required(role="regular"):
-  
+    """
+    Decorador para proteger rotas que exigem autenticação via JWT.
+    Verifica a presença e validade de um token JWT no cabeçalho 'Authorization'.
+    """
     def decorator(func):
         @wraps(func)
         def wrapper(*args, **kwargs):
             auth_header = request.headers.get('Authorization')
-            if not auth_header:
-                abort(401, 'Nenhum token de autorização fornecido.')
+            if not auth_header or not auth_header.startswith('Bearer '):
+                abort(401, 'Token de autorização ausente ou mal formatado. Use o formato "Bearer <token>".')
 
+            token = auth_header.split(" ")[1]
             try:
-                user_id, user_role = auth_header.split(':')
-            except ValueError:
-                abort(401, 'Formato de token inválido.')
-
+                payload = jwt.decode(token, SECRET_KEY, algorithms=['HS256'])
+            except jwt.ExpiredSignatureError:
+                abort(401, 'Token expirado. Por favor, faça login novamente.')
+            except jwt.InvalidTokenError:
+                abort(401, 'Token inválido. Por favor, faça login novamente.')
             
-            users_data = load_users()
-            user_exists = any(u['id'] == user_id and u['role'] == user_role for u in users_data)
-            
-            if not user_exists:
-                abort(401, 'Token inválido ou usuário não encontrado.')
+            user_role = payload.get('role')
+            if not user_role:
+                abort(401, 'Token inválido: "role" não encontrada no payload.')
 
-           
             if role == "admin" and user_role != "admin":
                 abort(403, 'Acesso negado: Requer permissão de administrador.')
 
-            
-            request.user = {'id': user_id, 'role': user_role}
+            request.user = payload
             
             return func(*args, **kwargs)
         return wrapper
@@ -68,27 +73,24 @@ def register_user():
     if any(u['email'] == data['email'] for u in users_data):
         abort(409, 'Este email já está cadastrado.')
 
-    
     novo_usuario = Usuario(
         nome=data['nome'],
         email=data['email'],
         senha=data['senha'],
-        role=data.get('role', 'regular') 
+        role=data.get('role', 'regular')
     )
     
-   
     users_data.append(novo_usuario.to_dict(include_sensitive_data=True))
     save_users(users_data)
     
     response.status = 201
-    
     return novo_usuario.to_dict()
 
 
 @post('/login')
 def login_user():
     """
-    Rota para login.
+    Rota para login. Gera um token JWT se as credenciais estiverem corretas.
     POST /login
     Body: {"email": "...", "senha": "..."}
     """
@@ -102,13 +104,19 @@ def login_user():
     if not user_data:
         abort(404, 'Usuário não encontrado.')
 
-    
     usuario = Usuario.from_dict(user_data)
     
     if not usuario.check_senha(data['senha']):
         abort(401, 'Senha incorreta.')
 
-    token = f"{usuario.id}:{usuario.role}"
+    # Payload do token com ID do usuário, role e data de expiração
+    payload = {
+        'id': usuario.id,
+        'role': usuario.role,
+        'exp': datetime.datetime.utcnow() + datetime.timedelta(hours=1)  # Token expira em 1 hora
+    }
+
+    token = jwt.encode(payload, SECRET_KEY, algorithm='HS256')
     
     return {
         "message": "Login bem-sucedido!",
